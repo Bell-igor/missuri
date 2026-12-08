@@ -26,6 +26,15 @@
   const DPR = Math.min(2, window.devicePixelRatio || 1);
   const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const CHAR_RATIO = 711 / 1065;
+
+  // Supabase publishable key: safe to ship in a browser. RLS allows only
+  // select of visible rows and insert of a bounded name/score.
+  const REMOTE = {
+    url: 'https://vymkfjrivefyziidmlem.supabase.co',
+    key: 'sb_publishable_ektoWSXVv-CKyu4US99rRA_8IZ8aYV-',
+    table: 'scores',
+    enabled: true,
+  };
   const FONT = "'Nunito', system-ui, sans-serif";
   const COMBO_STEP = 6;
 
@@ -173,7 +182,56 @@
     } catch {}
   }
 
+  async function fetchRemoteScores() {
+    if (!REMOTE.enabled) return [];
+    const query = new URLSearchParams({
+      select: 'name,score,created_at',
+      hidden: 'eq.false',
+      order: 'score.desc,created_at.asc',
+      limit: '30',
+    });
+    const response = await fetch(`${REMOTE.url}/rest/v1/${REMOTE.table}?${query}`, {
+      headers: { apikey: REMOTE.key },
+      cache: 'no-store',
+    });
+    if (!response.ok) throw new Error(`Supabase read ${response.status}`);
+    const rows = await response.json();
+    return Array.isArray(rows)
+      ? rows.filter(validScore).map(row => normalizeScore({
+          name: row.name,
+          score: row.score,
+          date: typeof row.created_at === 'string' ? row.created_at.slice(0, 10) : '',
+        })).slice(0, 30)
+      : [];
+  }
+
+  async function submitRemoteScore(name, score) {
+    if (!REMOTE.enabled) return;
+    const response = await fetch(`${REMOTE.url}/rest/v1/${REMOTE.table}`, {
+      method: 'POST',
+      headers: {
+        apikey: REMOTE.key,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal',
+      },
+      body: JSON.stringify({ name, score }),
+    });
+    if (!response.ok) throw new Error(`Supabase insert ${response.status}`);
+  }
+
   async function loadGlobalScores() {
+    if (REMOTE.enabled) {
+      try {
+        const remote = await fetchRemoteScores();
+        if (remote.length) {
+          S.globalScores = remote;
+          renderLeaderboard();
+          return;
+        }
+      } catch {
+        // fall back to the bundled JSON, then local scores
+      }
+    }
     if (window.__LEADERBOARD__ && Array.isArray(window.__LEADERBOARD__.scores)) {
       S.globalScores = window.__LEADERBOARD__.scores.filter(validScore).map(normalizeScore).slice(0, 30);
       renderLeaderboard();
@@ -193,9 +251,16 @@
   }
 
   function allScores() {
+    const seen = new Set();
     return [...S.globalScores, ...S.scores]
       .filter(validScore)
       .map(normalizeScore)
+      .filter(entry => {
+        const key = `${entry.name}|${entry.score}|${entry.date}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
       .sort((a, b) => b.score - a.score || String(b.date).localeCompare(String(a.date)))
       .slice(0, 20);
   }
@@ -213,7 +278,7 @@
     ui.lbList.replaceChildren();
     ui.lbEmpty.hidden = list.length > 0;
     ui.lbSub.textContent = list.length
-      ? `${list.length} ${pluralRu(list.length, 'результат', 'результата', 'результатов')} · локальные + GitHub`
+      ? `${list.length} ${pluralRu(list.length, 'результат', 'результата', 'результатов')} · общий зал`
       : 'самые высокие результаты';
     list.forEach((entry, index) => {
       const li = document.createElement('li');
@@ -259,12 +324,12 @@
       `Фолловеры: ${score}`,
       `Дата: ${new Date().toISOString().slice(0, 10)}`,
       '',
-      'Добавьте результат в leaderboard.json.',
+      'Если общий зал недоступен, добавьте результат в leaderboard.json.',
     ].join('\n');
     ui.submitScoreLink.href = `https://github.com/Bell-igor/missuri/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
   }
 
-  function saveScore() {
+  async function saveScore(auto = false) {
     if (S.scoreSaved) return;
     const name = (ui.playerName.value.trim() || 'малышарик').slice(0, 16);
     ui.playerName.value = name;
@@ -274,10 +339,30 @@
       .slice(0, 20);
     try { localStorage.setItem(SCORE_KEY, JSON.stringify(S.scores)); } catch {}
     S.scoreSaved = true;
+    ui.playerName.disabled = true;
     ui.saveScoreBtn.disabled = true;
-    ui.saveScoreNote.textContent = 'сохранено в этом браузере · можно отправить в GitHub';
     updateSubmitLink(name, S.score);
-    ui.submitScoreLink.hidden = false;
+
+    if (!REMOTE.enabled) {
+      ui.saveScoreNote.textContent = 'сохранено в этом браузере';
+      ui.submitScoreLink.hidden = false;
+      renderLeaderboard();
+      return;
+    }
+
+    ui.saveScoreNote.textContent = auto ? 'автоматически сохраняем в общий зал…' : 'сохраняем в общий зал…';
+    try {
+      await submitRemoteScore(name, S.score);
+      try {
+        const remote = await fetchRemoteScores();
+        if (remote.length) S.globalScores = remote;
+      } catch {}
+      ui.saveScoreNote.textContent = 'сохранено в общем зале';
+      ui.submitScoreLink.hidden = true;
+    } catch {
+      ui.saveScoreNote.textContent = 'сохранено локально · общий зал недоступен';
+      ui.submitScoreLink.hidden = false;
+    }
     renderLeaderboard();
   }
 
@@ -443,14 +528,22 @@
     ui.overCombo.textContent = `x${S.maxMult}`;
     ui.overBest.textContent = isBest ? 'новый рекорд!' : `лучший: ${scoreFmt.format(S.best)}`;
     S.scoreSaved = false;
+    const rememberedName = ui.playerName.value.trim();
     ui.saveScoreBtn.disabled = false;
-    if (!ui.playerName.value.trim()) ui.playerName.value = 'малышарик';
-    ui.saveScoreNote.textContent = 'результат сохранится в этом браузере';
+    ui.playerName.disabled = false;
+    if (!rememberedName) ui.playerName.value = 'малышарик';
+    ui.saveScoreNote.textContent = REMOTE.enabled ? 'сохранится в общем зале' : 'сохранится в этом браузере';
     ui.submitScoreLink.hidden = true;
     updateSubmitLink(ui.playerName.value.trim() || 'малышарик', S.score);
     animateNumber(ui.overScore, S.score, 700);
     ui.over.hidden = false;
     soundOver();
+    if (REMOTE.enabled && rememberedName) {
+      ui.saveScoreBtn.disabled = true;
+      ui.playerName.disabled = true;
+      ui.saveScoreNote.textContent = 'автоматически сохраняем в общий зал…';
+      void saveScore(true);
+    }
   }
 
   function rankFor(score) {
@@ -1277,7 +1370,7 @@
   ui.leaderboard.addEventListener('click', (event) => {
     if (event.target === ui.leaderboard) closeLeaderboard();
   });
-  ui.saveScoreBtn.addEventListener('click', saveScore);
+  ui.saveScoreBtn.addEventListener('click', () => { void saveScore(false); });
   ui.playerName.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
       event.preventDefault();
