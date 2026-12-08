@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#11142a">
+  <title>Миссури: стрим-смена</title>
+  <meta name="description" content="Фанатская мини-игра про демонессу Миссури: помоги ей пережить стрим, лови малышариков и уворачивайся от токсиков.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="ambient" aria-hidden="true">
+    <span class="orb orb-a"></span>
+    <span class="orb orb-b"></span>
+    <span class="orb orb-c"></span>
+  </div>
+
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="Миссури: стрим-смена">
+      <span class="brand-mark" aria-hidden="true">✦</span>
+      <span class="brand-name">missouri</span>
+      <span class="brand-sub">stream shift</span>
+    </a>
+    <div class="top-actions">
+      <button class="icon-btn" id="soundBtn" type="button" aria-label="Выключить звук" title="Звук">
+        <span id="soundIcon">♪</span>
+      </button>
+      <button class="icon-btn" id="helpBtn" type="button" aria-label="Как играть" title="Как играть">?</button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="stage" id="stage" data-state="menu" aria-label="Игровое поле">
+      <canvas id="game" aria-label="Игра: двигай Миссури и лови хорошие сообщения"></canvas>
+
+      <!-- HUD -->
+      <div class="hud" id="hud">
+        <div class="hud-cluster">
+          <div class="live-pill"><i></i> В ЭФИРЕ</div>
+          <div class="score-block">
+            <span>фолловеры</span>
+            <strong id="score">0</strong>
+          </div>
+          <div class="combo" id="combo">x1</div>
+        </div>
+        <div class="meters">
+          <div class="meter vibe" id="vibeMeter">
+            <div class="meter-top"><span>вайб</span><b id="vibeVal">72</b></div>
+            <div class="bar"><i id="vibeBar"></i></div>
+          </div>
+          <div class="meter rage" id="rageMeter">
+            <div class="meter-top"><span>ярость</span><b id="rageVal">0</b></div>
+            <div class="bar"><i id="rageBar"></i></div>
+          </div>
+        </div>
+        <div class="hud-right">
+          <div class="timer" id="timer">01:00</div>
+          <button class="icon-btn small" id="pauseBtn" type="button" aria-label="Пауза" title="Пауза">❚❚</button>
+        </div>
+      </div>
+
+      <button class="demon-btn" id="demonBtn" type="button" hidden>
+        <span>демон-режим</span>
+        <kbd>Space</kbd>
+      </button>
+
+      <div class="chat-ticker" id="chatTicker" aria-live="polite"></div>
+      <div class="toast" id="toast" aria-live="polite"></div>
+      <div class="countdown" id="countdown" hidden></div>
+
+      <!-- MENU -->
+      <div class="overlay menu-overlay" id="menu">
+        <div class="menu-grid">
+          <div class="menu-copy">
+            <p class="eyebrow"><i></i> фанатская мини-игра · 18:30</p>
+            <h1>Миссури:<br><em>стрим-смена</em></h1>
+            <p class="lead">Милой, но опасной демонессе нужен модератор. Лови малышариков, подбирай бобу и не дай токсикам испортить эфир.</p>
+            <div class="chips">
+              <span>60 секунд</span>
+              <span>мышь / тач</span>
+              <span>демон-режим</span>
+            </div>
+            <button class="primary" id="startBtn" type="button">
+              начать смену <span aria-hidden="true">→</span>
+            </button>
+            <p class="control-note">← → или мышь · <kbd>Space</kbd> — ярость · <kbd>P</kbd> — пауза</p>
+            <div class="menu-record">
+              <p class="best-note" id="bestNote">лучший результат: <b>0</b></p>
+              <button class="text-link" id="leaderboardBtn" type="button">зал славы <span aria-hidden="true">→</span></button>
+            </div>
+            <div class="menu-links">
+              <a href="https://www.twitch.tv/ai_missouri" target="_blank" rel="noreferrer">Twitch</a>
+              <span>·</span>
+              <a href="https://t.me/Ai_Missouri" target="_blank" rel="noreferrer">Telegram</a>
+              <span class="fan-note">не официальный проект</span>
+            </div>
+          </div>
+
+          <div class="menu-art" aria-hidden="true">
+            <div class="art-glow"></div>
+            <span class="spark s1">✦</span>
+            <span class="spark s2">✧</span>
+            <span class="spark s3">✦</span>
+            <div class="live-frame">
+              <div class="live-frame-top"><span>● LIVE</span><span>missouri_room</span></div>
+              <img src="assets/missouri.webp" alt="">
+            </div>
+            <div class="float-bubble b1">малышарик: приветик~</div>
+            <div class="float-bubble b2">чат: ✧･ﾟ: *✧</div>
+            <div class="float-bubble b3">+ 1 саб</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- PAUSE -->
+      <div class="overlay center-overlay" id="pause" hidden>
+        <div class="dialog">
+          <p class="eyebrow"><i></i> перерыв</p>
+          <h2>Миссури вышла за бобой</h2>
+          <p>Чат подождёт. Но недолго.</p>
+          <div class="dialog-actions">
+            <button class="primary" id="resumeBtn" type="button">вернуться в эфир</button>
+            <button class="ghost" id="pauseMenuBtn" type="button">в меню</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- GAME OVER -->
+      <div class="overlay center-overlay" id="over" hidden>
+        <div class="dialog over-dialog">
+          <p class="eyebrow" id="overKicker"><i></i> смена окончена</p>
+          <h2 id="overTitle">Модератор из тебя вышел</h2>
+          <p class="over-quote" id="overQuote">«Чат, мы ещё повоюем. Наливай бобу.»</p>
+          <div class="over-score">
+            <span>фолловеры за смену</span>
+            <strong id="overScore">0</strong>
+            <small id="overBest">лучший: 0</small>
+          </div>
+          <div class="over-stats">
+            <div><b id="overCaught">0</b><span>поймано</span></div>
+            <div><b id="overDodged">0</b><span>токсиков</span></div>
+            <div><b id="overCombo">x1</b><span>макс. комбо</span></div>
+          </div>
+          <div class="score-save">
+            <label for="playerName">твоё имя в зале славы</label>
+            <div class="score-save-row">
+              <input id="playerName" maxlength="16" autocomplete="nickname" placeholder="малышарик">
+              <button class="ghost save-btn" id="saveScoreBtn" type="button">сохранить</button>
+            </div>
+            <p class="score-save-note" id="saveScoreNote">результат сохранится в этом браузере</p>
+            <a class="submit-score" id="submitScoreLink" href="https://github.com/Bell-igor/missuri" target="_blank" rel="noreferrer" hidden>отправить в GitHub →</a>
+          </div>
+          <div class="dialog-actions">
+            <button class="primary" id="againBtn" type="button">ещё смена</button>
+            <button class="ghost" id="overMenuBtn" type="button">в меню</button>
+          </div>
+          <p class="fan-note">Фанатская игра. Миссури живёт здесь: <a href="https://www.twitch.tv/ai_missouri" target="_blank" rel="noreferrer">twitch.tv/ai_missouri</a></p>
+        </div>
+      </div>
+
+      <!-- LEADERBOARD -->
+      <div class="overlay center-overlay" id="leaderboard" hidden>
+        <div class="dialog leaderboard-dialog">
+          <p class="eyebrow"><i></i> зал славы</p>
+          <h2>Топ малышариков</h2>
+          <p class="lb-sub" id="lbSub">самые высокие результаты</p>
+          <ol class="lb-list" id="lbList"></ol>
+          <p class="lb-empty" id="lbEmpty">Пока пусто. Сыграй смену и сохрани результат.</p>
+          <div class="dialog-actions">
+            <button class="primary" id="closeLbBtn" type="button">назад в меню</button>
+          </div>
+          <p class="fan-note">Глобальный список — в <a href="https://github.com/Bell-igor/missuri" target="_blank" rel="noreferrer">GitHub</a>. Локальные результаты видны только в этом браузере.</p>
+        </div>
+      </div>
+
+      <!-- HELP -->
+      <div class="overlay center-overlay" id="help" hidden>
+        <div class="dialog help-dialog">
+          <p class="eyebrow"><i></i> как играть</p>
+          <h2>Три правила эфира</h2>
+          <div class="help-grid">
+            <div class="help-card"><span>01</span><b>Двигай Миссури</b><p>Мышью, пальцем или стрелками. Она ловит всё, что падает в её сторону.</p></div>
+            <div class="help-card"><span>02</span><b>Лови хорошее</b><p>💙 малышарики, ⭐ сабы и 🧋 боба поднимают вайб. 🎁 рейд очищает чат от токсиков.</p></div>
+            <div class="help-card"><span>03</span><b>Не лови плохое</b><p>💢 токсики и 🌀 спам снижают вайб. Когда ярость заполнится, жми <kbd>Space</kbd>.</p></div>
+          </div>
+          <div class="dialog-actions">
+            <button class="primary" id="closeHelpBtn" type="button">всё понятно</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="under-stage">
+      <p>милая, но опасная демонесса · <span>7 000+</span> фолловеров на Twitch</p>
+      <p>сделано с любовью к чату <span>♡</span></p>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <span>фанатская мини-игра по мотивам <a href="https://www.twitch.tv/ai_missouri" target="_blank" rel="noreferrer">Ai_Missouri</a></span>
+    <span>не аффилирована со стримером</span>
+  </footer>
+
+  <script src="game.js"></script>
+</body>
+</html>
